@@ -211,6 +211,37 @@ static uint32_t selftest_lines(int *bad) {
     return 0;
 }
 
+// Every line asserted alone with the instrument connected: out[0] is the bus with everything released, out[1 + gpio]
+// the bus while that line is held low. Shows how the instrument answers each line (e.g. NDAC follows ATN).
+void gpib_probe(uint32_t out[17]) {
+    gpio_set_dir_in_masked(ALL_MASK);
+    sleep_ms(5);
+    out[0] = gpib_lines();
+    for (uint pin = 0; pin < 16; pin++) {
+        assert_line(pin);
+        sleep_ms(5);
+        out[1 + pin] = gpib_lines();
+        release_line(pin);
+        sleep_ms(5);
+        watchdog_update();
+    }
+    gpib_ifc();
+    gpib_ren(true);
+}
+
+// Lines that read low when the pull-ups are swapped for pull-downs. A connected instrument terminates every line
+// towards 5 V and wins over the weak pull-down, so a line in this mask does not reach the instrument (or is held low).
+uint32_t gpib_unterminated(void) {
+    gpio_set_dir_in_masked(ALL_MASK);
+    for (uint pin = 0; pin < 16; pin++) gpio_pull_down(pin);
+    sleep_ms(5);
+    uint32_t m = gpib_lines();
+    for (uint pin = 0; pin < 16; pin++) gpio_pull_up(pin);
+    sleep_ms(5);
+    gpib_ren(true);
+    return m;
+}
+
 uint32_t gpib_selftest(int *bad) {
     uint32_t m = selftest_lines(bad);
     gpib_ren(true);

@@ -117,7 +117,7 @@ static void help(void) {
     reply("++addr [0-30]  ++auto [0|1]  ++eoi [0|1]  ++eos [0-3]  ++eot_enable [0|1]  ++eot_char [n]\n"
           "++read [eoi|n]  ++read_tmo_ms [ms]  ++spoll [addr]  ++srq  ++clr  ++trg  ++loc  ++llo  ++ifc\n"
           "++ren [0|1]  ++mode  ++ver  ++rst  ++help\n"
-          "++wifi [ssid password | off]  ++led [0|1]  ++lines (bus state, asserted in CAPITALS)  ++diag (handshake of one command byte, step by step)  ++selftest (shorts, lines stuck low; run without instrument)\n");
+          "++wifi [ssid password | off]  ++led [0|1]  ++lines (bus state, asserted in CAPITALS)  ++diag (handshake of one command byte, step by step)  ++selftest (shorts, lines stuck low; run without instrument)  ++probe (each line asserted alone, instrument connected)  ++term (lines that do not reach the instrument)\n");
 }
 
 static void plus_command(const char *line) {
@@ -214,6 +214,20 @@ static void plus_command(const char *line) {
             snprintf(b, sizeof b, "%-34s ", what[i]);
             reply(b);
             if (i < done) print_lines(steps[i]); else reply("(timeout, not reached)\n");
+        }
+    } else if (is_cmd(line, "term", &a)) {
+        // Pull-downs instead of pull-ups: a line that goes low has no instrument termination behind it
+        reply("no termination (CAPITALS): ");
+        print_lines(gpib_unterminated());
+    } else if (is_cmd(line, "probe", &a)) {
+        // Each line asserted alone, instrument connected: what the instrument does in return
+        uint32_t out[17];
+        gpib_probe(out);
+        for (int i = 0; i < 17; i++) {
+            char b[16];
+            snprintf(b, sizeof b, "%-5s ", i ? LINE_NAMES[i - 1] : "none");
+            reply(b);
+            print_lines(out[i]);
         }
     } else if (is_cmd(line, "selftest", &a)) {
         selftest();
