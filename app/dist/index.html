@@ -114,6 +114,14 @@
       </form>
     </div>
     <div>
+      <h2>Firmware</h2>
+      <div class="stack">
+        <input id="fw-file" type="file" accept=".fw" aria-label="Update file">
+        <div class="row"><button class="ctl" id="fw-update" disabled>Update</button><button class="ctl" data-line="++fw" disabled>State</button></div>
+        <small id="fw-note" class="note">Over USB or Bluetooth. The previous version stays on the adapter and comes back by itself if the new one does not answer.</small>
+      </div>
+    </div>
+    <div>
       <h2>Adapter</h2>
       <div class="row">
         <button class="ctl" data-line="++ver" disabled>Version</button>
@@ -299,6 +307,39 @@ $('wifi').onsubmit = (ev) => {
   run(() => saveWifi(ssid, $('pass').value));
 };
 $('wifi-off').onclick = () => run(() => saveWifi('', ''));
+
+// Firmware update: send and install, wait for the adapter to come back on the same link, then confirm
+$('fw-update').onclick = () => run(async () => {
+  const file = $('fw-file').files[0];
+  if (!file) { log('Choose an update file (.fw) first.', 'e'); return; }
+  if (kind === 'net') { log('The adapter takes firmware over USB or Bluetooth, not over the network.', 'e'); return; }
+  const target = selected[kind];
+  const note = $('fw-note'), text = note.textContent;
+  const stop = await window.__TAURI__.event.listen('fw-progress', (e) => { note.textContent = 'sending ' + e.payload + ' %'; });
+  try {
+    log('> update ' + file.name, 's');
+    const version = await invoke('fw_update', { data: Array.from(new Uint8Array(await file.arrayBuffer())) });
+    setConnected(false, 'restarting…');
+    note.textContent = 'installing ' + version + ', about 20 s';
+    log('sent; the adapter restarts and exchanges the images', 'i');
+    let desc = null;
+    for (let i = 0; i < 60 && !desc; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      try {
+        // After the restart the port can have another name: take the same one if it is there, otherwise the first adapter
+        let t = target;
+        if (kind === 'usb') { const all = await invoke('usb_devices'); t = (all.find((d) => d.id === target) || all[0] || {}).id; }
+        if (t) desc = await invoke('connect', { kind, target: t });
+      } catch (e) { /* not back yet */ }
+    }
+    if (!desc) throw new Error('The adapter did not come back. It returns to the previous version by itself; connect again and check State.');
+    setConnected(true, desc);
+    log(version + ' is running and confirmed. Slots: ' + await invoke('fw_confirm', { version }), 'i');
+  } finally {
+    stop();
+    note.textContent = text;
+  }
+});
 
 $('send').onsubmit = (ev) => {
   ev.preventDefault();

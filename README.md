@@ -10,7 +10,8 @@ Part of [Hardcraft](https://hardcraft.ai): open bench tools for embedded develop
 ## What you get in a release
 
 - **Hardware:** KiCad project plus ready-to-order fabrication files (Gerbers, drill, BOM, placement).
-- **Firmware:** prebuilt image and source.
+- **Firmware:** prebuilt images and source: a full image for the first installation and an update file. Later
+  versions install over USB or Bluetooth, and the adapter returns to the previous one by itself if an update fails.
 - **Client:** prebuilt `buscraft` binaries for Windows, macOS and Linux. The client exposes each adapter as a raw
   TCP socket (port 5025), so existing VISA tools can talk to the instrument. LabVIEW reads an instrument through it
   with its built-in TCP functions: [docs/labview.md](docs/labview.md).

@@ -202,6 +202,14 @@ impl Connection {
         Ok(())
     }
 
+    /// Sends a line and returns the reply line, without its line end. For commands that answer with exactly one line,
+    /// such as `++id` and the `++fw` family; much faster than [`Connection::query`], which waits for silence.
+    pub async fn ask(&mut self, line: &str, max: Duration) -> Result<String> {
+        while self.rx.try_recv().is_ok() {}
+        self.send_line(line).await?;
+        read_line(&mut self.rx, max).await
+    }
+
     /// Sends a line and returns what comes back until the link has been quiet for `quiet` (at most `max`).
     pub async fn query(&mut self, line: &str, quiet: Duration, max: Duration) -> Result<String> {
         while self.rx.try_recv().is_ok() {}
@@ -214,6 +222,21 @@ impl Connection {
             p.disconnect().await.ok();
         }
     }
+}
+
+/// Collects reply bytes up to the first line end (at most `max`). Shared with transports outside this crate.
+pub async fn read_line(rx: &mut mpsc::UnboundedReceiver<Vec<u8>>, max: Duration) -> Result<String> {
+    let mut out = Vec::new();
+    let end = tokio::time::Instant::now() + max;
+    while !out.contains(&b'\n') {
+        let left = end.saturating_duration_since(tokio::time::Instant::now());
+        match tokio::time::timeout(left, rx.recv()).await {
+            Ok(Some(chunk)) => out.extend(chunk),
+            Ok(None) => bail!("connection closed"),
+            Err(_) => bail!("no reply"),
+        }
+    }
+    Ok(String::from_utf8_lossy(&out).lines().next().unwrap_or("").trim_end().to_string())
 }
 
 /// Collects reply bytes until the link has been quiet for `quiet` (at most `max`). Shared with transports that live
@@ -233,4 +256,181 @@ pub async fn read_reply(rx: &mut mpsc::UnboundedReceiver<Vec<u8>>, quiet: Durati
         }
     }
     Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+// ---- Firmware update (fw-pico 0.3.0 and later: bootloader with a staging slot, trial start and confirmation) ----
+
+/// A firmware update file (`.fw`, made by `fw-pico/tools/fwimage.py`).
+pub struct Firmware {
+    pub version: String,
+    /// Board the image was built for, e.g. `pico_w`. The adapter refuses an image for another board.
+    pub target: String,
+    pub sha256: [u8; 32],
+    pub image: Vec<u8>,
+}
+
+impl Firmware {
+    pub fn parse(data: &[u8]) -> Result<Firmware> {
+        let word = |at: usize| u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
+        if data.len() < 96 || &data[..4] != b"BCFW" || crc32(&data[..84]) != word(84) {
+            bail!("not a BusCraft update file (.fw)");
+        }
+        let (header, size) = (word(4) as usize, word(8) as usize);
+        if header < 88 || data.len() != header + size {
+            bail!("the update file is cut short");
+        }
+        let text = |b: &[u8]| String::from_utf8_lossy(b).trim_end_matches('\0').to_string();
+        Ok(Firmware {
+            version: text(&data[44..68]),
+            target: text(&data[68..84]),
+            sha256: data[12..44].try_into().unwrap(),
+            image: data[header..].to_vec(),
+        })
+    }
+}
+
+/// CRC-32 as in zlib.
+fn crc32(data: &[u8]) -> u32 {
+    let mut c = 0xffff_ffffu32;
+    for b in data {
+        c ^= *b as u32;
+        for _ in 0..8 {
+            c = (c >> 1) ^ (0xedb8_8320 & (c & 1).wrapping_neg());
+        }
+    }
+    !c
+}
+
+fn base64(data: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        out.push(ABC[(n >> 18) as usize & 63] as char);
+        out.push(ABC[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 { ABC[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { ABC[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// A link that answers one line with one line. Implemented by [`Connection`] and by the app's Android transports.
+pub trait Link: Send {
+    fn ask(&mut self, line: &str, max: Duration) -> impl std::future::Future<Output = Result<String>> + Send;
+    /// Image bytes that fit in one `++fw data` line on this link.
+    fn chunk(&self) -> usize {
+        288
+    }
+}
+
+impl Link for Connection {
+    async fn ask(&mut self, line: &str, max: Duration) -> Result<String> {
+        Connection::ask(self, line, max).await
+    }
+    fn chunk(&self) -> usize {
+        // A Bluetooth write carries one line and has to fit in one packet: 120 bytes are 160 characters of base64
+        if matches!(self.writer, Writer::Ble(..)) { 120 } else { 288 }
+    }
+}
+
+fn adapter_error(reply: &str) -> anyhow::Error {
+    let text = reply.strip_prefix("error: ").unwrap_or(reply);
+    anyhow!("{}", text.strip_prefix("fw ").unwrap_or(text))
+}
+
+/// Sends the image to the adapter's staging slot and has it checked there. Nothing changes on the adapter yet.
+/// A lost reply is answered by sending the line again; the adapter says which offset it expects.
+pub async fn firmware_send<L: Link>(link: &mut L, fw: &Firmware, progress: &mut (dyn FnMut(usize, usize) + Send)) -> Result<()> {
+    let sha: String = fw.sha256.iter().map(|b| format!("{b:02x}")).collect();
+    let reply = link.ask(&format!("++fw begin {} {} {} {}", fw.image.len(), sha, fw.target, fw.version), Duration::from_secs(5)).await?;
+    if !reply.starts_with("ok") {
+        return Err(adapter_error(&reply));
+    }
+    let (size, chunk) = (fw.image.len(), link.chunk());
+    let (mut sent, mut lost) = (0usize, 0);
+    while sent < size {
+        let line = format!("++fw data {} {}", sent, base64(&fw.image[sent..(sent + chunk).min(size)]));
+        let reply = match link.ask(&line, Duration::from_secs(5)).await {
+            Ok(r) => r,
+            Err(e) => {
+                lost += 1;
+                if lost > 5 {
+                    return Err(e);
+                }
+                continue;
+            }
+        };
+        let at = reply.strip_prefix("ok ").or_else(|| reply.strip_prefix("error: fw expected ")).and_then(|n| n.parse::<usize>().ok());
+        match at {
+            Some(n) => sent = n,
+            None => return Err(adapter_error(&reply)),
+        }
+        progress(sent, size);
+    }
+    let reply = link.ask("++fw end", Duration::from_secs(20)).await?;
+    if reply != "ok staged" {
+        return Err(adapter_error(&reply));
+    }
+    Ok(())
+}
+
+/// Tells the adapter to restart and exchange the staged image with the running one. The link goes down: connect
+/// again (the exchange takes about 20 s) and call [`firmware_confirm`].
+pub async fn firmware_install<L: Link>(link: &mut L) -> Result<()> {
+    match link.ask("++fw install", Duration::from_secs(3)).await {
+        Ok(reply) if !reply.starts_with("ok") => Err(adapter_error(&reply)),
+        _ => Ok(()),    // a lost reply means the adapter is already restarting; firmware_confirm checks what runs
+    }
+}
+
+/// After reconnecting: checks that the new version runs and confirms it. Without the confirmation the adapter
+/// returns to the previous image at its next restart, at the latest after five minutes. Returns the state of both
+/// slots, e.g. `A ok 0.3.1, B ok 0.3.0`.
+pub async fn firmware_confirm<L: Link>(link: &mut L, version: &str) -> Result<String> {
+    let state = link.ask("++fw", Duration::from_secs(5)).await?;
+    if !state.starts_with(&format!("fw-pico {version} ")) {
+        bail!("the new image is not running: {state}");
+    }
+    let reply = link.ask("++fw confirm", Duration::from_secs(5)).await?;
+    if !reply.starts_with("ok") {
+        return Err(adapter_error(&reply));
+    }
+    link.ask("++fw verify", Duration::from_secs(20)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crc32_matches_zlib() {
+        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+    }
+
+    #[test]
+    fn base64_pads() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn firmware_file_is_checked() {
+        let image = vec![7u8; 1000];
+        let mut f = b"BCFW".to_vec();
+        f.extend(96u32.to_le_bytes());
+        f.extend(1000u32.to_le_bytes());
+        f.extend([0u8; 32]);
+        f.extend(format!("{:\0<24}", "0.3.1").bytes());
+        f.extend(format!("{:\0<16}", "pico_w").bytes());
+        f.extend(crc32(&f).to_le_bytes());
+        f.resize(96, 0);
+        f.extend(&image);
+        let fw = Firmware::parse(&f).unwrap();
+        assert_eq!((fw.version.as_str(), fw.target.as_str(), fw.image.len()), ("0.3.1", "pico_w", 1000));
+        f[20] ^= 1;
+        assert!(Firmware::parse(&f).is_err());
+        assert!(Firmware::parse(&f[..500]).is_err());
+    }
 }

@@ -156,6 +156,17 @@ impl MobileConn {
         Ok(())
     }
 
+    /// One line out, one reply line back (see buscraft::Connection::ask)
+    pub async fn ask(&mut self, line: &str, max: Duration) -> Result<String> {
+        while self.rx.try_recv().is_ok() {}
+        self.send_line(line).await?;
+        buscraft::read_line(&mut self.rx, max).await
+    }
+
+    pub fn is_ble(&self) -> bool {
+        matches!(self.writer, Writer::Ble)
+    }
+
     pub async fn query(&mut self, line: &str, quiet: Duration, max: Duration) -> Result<String> {
         while self.rx.try_recv().is_ok() {}
         self.send_line(line).await?;

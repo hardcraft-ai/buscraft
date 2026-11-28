@@ -42,6 +42,24 @@ impl Conn {
     }
 }
 
+impl buscraft::Link for Conn {
+    async fn ask(&mut self, line: &str, max: Duration) -> anyhow::Result<String> {
+        match self {
+            Conn::Lib(c) => c.ask(line, max).await,
+            #[cfg(target_os = "android")]
+            Conn::Mobile(c) => c.ask(line, max).await,
+        }
+    }
+
+    fn chunk(&self) -> usize {
+        match self {
+            Conn::Lib(c) => buscraft::Link::chunk(c),
+            #[cfg(target_os = "android")]
+            Conn::Mobile(c) => if c.is_ble() { 120 } else { 288 },
+        }
+    }
+}
+
 #[derive(Default)]
 struct App {
     conn: Mutex<Option<Conn>>,
@@ -153,13 +171,47 @@ async fn set_wifi(state: tauri::State<'_, App>, ssid: String, password: String) 
     Ok(reply.trim().to_string())
 }
 
+/// Sends an update file (.fw) to the adapter's staging slot and starts the installation: the adapter restarts and
+/// its bootloader exchanges the images. Progress goes out as "fw-progress" events (percent). Returns the version;
+/// the page reconnects and calls fw_confirm.
+#[tauri::command]
+async fn fw_update(app: tauri::AppHandle, state: tauri::State<'_, App>, data: Vec<u8>) -> Result<String, String> {
+    use tauri::Emitter;
+    let fw = buscraft::Firmware::parse(&data).map_err(err)?;
+    let mut slot = state.conn.lock().await;
+    let c = slot.as_mut().ok_or("not connected")?;
+    let mut shown = usize::MAX;
+    buscraft::firmware_send(c, &fw, &mut |sent, size| {
+        let percent = sent * 100 / size;
+        if percent != shown {
+            shown = percent;
+            let _ = app.emit("fw-progress", percent);
+        }
+    })
+    .await
+    .map_err(err)?;
+    buscraft::firmware_install(c).await.map_err(err)?;
+    if let Some(old) = slot.take() {
+        old.close().await;
+    }
+    Ok(fw.version)
+}
+
+/// After reconnecting: keeps the new image if it is the one running. Returns the state of both slots.
+#[tauri::command]
+async fn fw_confirm(state: tauri::State<'_, App>, version: String) -> Result<String, String> {
+    let mut slot = state.conn.lock().await;
+    let c = slot.as_mut().ok_or("not connected")?;
+    buscraft::firmware_confirm(c, &version).await.map_err(err)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default().manage(App::default());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_blec::init()).plugin(tauri_plugin_serialplugin::init());
     builder
-        .invoke_handler(tauri::generate_handler![usb_devices, ble_devices, connect, disconnect, query, set_wifi])
+        .invoke_handler(tauri::generate_handler![usb_devices, ble_devices, connect, disconnect, query, set_wifi, fw_update, fw_confirm])
         .run(tauri::generate_context!())
         .expect("error while running BusCraft");
 }

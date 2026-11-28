@@ -161,8 +161,12 @@ configure with `-DBUSCRAFT_WIFI_POWERSAVE=ON`.
 After the first installation the firmware is updated in place, over the same line protocol as everything else:
 
 ```sh
-python3 tools/update.py /dev/cu.usbmodem1101 build/buscraft-pico.fw
+buscraft update usb buscraft-pico_w-0.3.0.fw      # the command line client; "update ble" goes over Bluetooth
+python3 tools/update.py /dev/cu.usbmodem1101 build/buscraft-pico.fw     # the same without the client (macOS, Linux)
 ```
+
+The desktop and phone app has the same under **Firmware**: choose the file, press Update. Over USB the transfer
+takes about 15 s and the exchange about 20 s; over Bluetooth the transfer takes a little over three minutes.
 
 The adapter keeps two copies of the application. An update never writes over the one that is running:
 
@@ -198,6 +202,8 @@ Limits, stated plainly:
 - **RP2040 only** (Pico, Pico W). The RP2350's ROM does the same job itself (A/B partitions with a trial boot); the
   receiving side of this protocol will be shared, the bootloader will not be needed there.
 - The Wi-Fi settings and Bluetooth bonds live outside both slots and survive every update.
+- Tested on a Pico W with the command line client over USB and over Bluetooth, and with `tools/update.py`. The
+  app's Firmware section uses the same library code but has not been clicked through yet, on either platform.
 - Tested by restarting the bootloader at chosen points of the exchange (`tools/update_test.py`, with
   `-DBUSCRAFT_BOOT_TEST=ON`); a restart is not a real power cut in the middle of an erase, which the design
   covers but the test bench cannot produce.
