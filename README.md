@@ -12,7 +12,8 @@ Part of [Hardcraft](https://hardcraft.ai): open bench tools for embedded develop
 - **Hardware:** KiCad project plus ready-to-order fabrication files (Gerbers, drill, BOM, placement).
 - **Firmware:** prebuilt image and source.
 - **Client:** prebuilt `buscraft` binaries for Windows, macOS and Linux. The client exposes each adapter as a raw
-  TCP socket (port 5025), so existing VISA tools can talk to the instrument.
+  TCP socket (port 5025), so existing VISA tools can talk to the instrument. LabVIEW reads an instrument through it
+  with its built-in TCP functions: [docs/labview.md](docs/labview.md).
 - **AI skill:** a ready-made skill so your AI assistant can drive the instrument for you.
 
 ## Repository layout
