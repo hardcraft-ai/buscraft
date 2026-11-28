@@ -1,10 +1,10 @@
 #!/bin/sh
 # Reflash a running BusCraft Pico without pressing BOOTSEL: opening its serial port at 1200 baud reboots it into the
 # USB bootloader, then the image is copied to the RPI-RP2 drive (macOS: /Volumes, Linux: set RP2=/media/.../RPI-RP2).
-#   sh flash.sh [port] [image]      defaults: the only "BusCraft" serial port found, build/buscraft-pico.uf2
+#   sh flash.sh [port] [image]      defaults: the first serial port found, build/buscraft-pico-full.uf2 (bootloader + application)
 set -eu
 cd "$(dirname "$0")"
-IMG=${2:-build/buscraft-pico.uf2}
+IMG=${2:-build/buscraft-pico-full.uf2}
 RP2=${RP2:-/Volumes/RPI-RP2}
 if [ ! -d "$RP2" ]; then
   PORT=${1:-$(ls /dev/cu.usbmodem* /dev/ttyACM* 2>/dev/null | head -1)}

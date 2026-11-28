@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+#include "fw.h"
 #include "hardware/watchdog.h"
 #include "komento.h"
 #include "net.h"
@@ -23,7 +24,8 @@ int main(void) {
     for (;;) {
         watchdog_update();
         net_poll();
-        int c = getchar_timeout_us(1000);
-        if (c != PICO_ERROR_TIMEOUT) komento_feed(&usb_in, c);
+        fw_poll();
+        // Everything that has arrived is taken at once: a firmware update sends long lines
+        for (int c = getchar_timeout_us(1000); c != PICO_ERROR_TIMEOUT; c = getchar_timeout_us(0)) komento_feed(&usb_in, c);
     }
 }

@@ -58,11 +58,17 @@ cmake -S . -B build -G Ninja -DPICO_SDK_PATH=/path/to/pico-sdk
 ninja -C build
 ```
 
-Hold BOOTSEL while plugging in the Pico and copy `build/buscraft-pico.uf2` to the RPI-RP2 drive. Prebuilt images are
-attached to every release.
+The build makes two files:
 
-A Pico already running BusCraft can be reflashed without the button: `sh flash.sh [port]` opens the serial port at
-1200 baud, which reboots it into the bootloader, and copies the image.
+- `build/buscraft-pico-full.uf2`: bootloader and application, for the first installation. Hold BOOTSEL while
+  plugging in the Pico and copy the file to the RPI-RP2 drive.
+- `build/buscraft-pico.fw`: the application alone, for [updates](#firmware-update) from then on.
+
+Prebuilt images are attached to every release.
+
+A Pico already running BusCraft can also take the full image without the button: `sh flash.sh [port]` opens the
+serial port at 1200 baud, which reboots it into the ROM's USB bootloader, and copies the image. This is the only
+way to replace the update bootloader itself.
 
 ## Use
 
@@ -149,3 +155,52 @@ python3 -c "import socket as s; u = s.socket(s.AF_INET, s.SOCK_DGRAM); u.setsock
 
 Wi-Fi power saving is off by default (round trip about 3 ms instead of about 90 ms). For battery-powered builds
 configure with `-DBUSCRAFT_WIFI_POWERSAVE=ON`.
+
+## Firmware update
+
+After the first installation the firmware is updated in place, over the same line protocol as everything else:
+
+```sh
+python3 tools/update.py /dev/cu.usbmodem1101 build/buscraft-pico.fw
+```
+
+The adapter keeps two copies of the application. An update never writes over the one that is running:
+
+1. The new image is received into the second slot (staging) and checked against its SHA-256. An interrupted
+   transfer changes nothing; send it again.
+2. On `++fw install` the adapter restarts and its bootloader exchanges the two slots. The exchange keeps a journal in
+   flash and continues from where it was if the power is cut, at any point.
+3. The new image starts **on trial**. The updater confirms it (`++fw confirm`) once the adapter answers with the new
+   version. An image that restarts without being confirmed, or is still unconfirmed after five minutes, is exchanged
+   back: a version that cannot talk to its host removes itself.
+4. The previous image stays in the second slot until the next update.
+
+| Command | |
+|---|---|
+| `++fw` | version, board, bootloader, state (`normal`, `trial`, `confirmed`, `reverted`, `rejected`) and what the second slot holds |
+| `++fw verify` | checks both slots against their checksums: `A ok 0.3.0, B ok 0.2.9` |
+| `++fw begin <size> <sha256> <board> <version>` | start receiving; refuses an image built for another board |
+| `++fw data <offset> <base64>` | the next piece; a wrong offset is answered with `error: fw expected <n>`, and the sender continues from there |
+| `++fw end` | check the received image and mark it staged |
+| `++fw install` | restart and exchange the slots |
+| `++fw confirm` | keep the image that is on trial |
+
+Limits, stated plainly:
+
+- **USB and Bluetooth only.** The TCP socket answers `++fw` and `++fw verify` but refuses to receive or install: it
+  is not authenticated, and images are not signed yet. Updates over Wi-Fi come with signed images.
+- **Bluetooth pairing is "just works".** Whoever is in radio range and pairs can send an image, just as they can
+  change the Wi-Fi settings. Signed images will close this too.
+- **The bootloader does not update itself.** A new bootloader needs the full image over USB (BOOTSEL).
+- **First installation:** the full image must be made by `tools/fwimage.py` (the build does it). The RP2040 ROM
+  erases flash by a block's position in the UF2 file, not by its address, so a hand-made UF2 with a gap that does
+  not fall on a sector boundary is programmed over old contents without an erase.
+- **RP2040 only** (Pico, Pico W). The RP2350's ROM does the same job itself (A/B partitions with a trial boot); the
+  receiving side of this protocol will be shared, the bootloader will not be needed there.
+- The Wi-Fi settings and Bluetooth bonds live outside both slots and survive every update.
+- Tested by restarting the bootloader at chosen points of the exchange (`tools/update_test.py`, with
+  `-DBUSCRAFT_BOOT_TEST=ON`); a restart is not a real power cut in the middle of an erase, which the design
+  covers but the test bench cannot produce.
+
+Flash layout and the journal are described in [boot/layout.h](boot/layout.h), the exchange in
+[boot/main.c](boot/main.c).
