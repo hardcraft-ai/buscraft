@@ -133,7 +133,20 @@ check("E answers 00", ask("++read").strip() == b"00")
 send("S")
 check("S answers 0 or 1", ask("++read").strip() in (b"0", b"1"))
 
-send("T1N3Z0")
+RANGES = {1: (-2, -1, 0, 1, 2), 2: (-1, 0, 1, 2), 3: (1, 2, 3, 4, 5, 6, 7), 4: (1, 2, 3, 4, 5, 6, 7),
+          5: (-1, 0), 6: (-1, 0), 7: (0,)}
+send("++clr")
+time.sleep(1.5)
+send("K")
+for f, codes in RANGES.items():             # the checksum of a range is checked when a reading is taken on it
+    for code in codes:
+        send(f"F{f}R{code}N4Z1T1")
+        time.sleep(1.5 if f in (2, 6, 7) else 0.3)
+check("calibration memory: no hardware error on any of the 28 ranges (status bit 3)", spoll() & 8 == 0)
+send("E")
+check("  error register 00", ask("++read").strip() == b"00")
+
+send("F1R1T1N3Z0")
 time.sleep(0.5)
 read()
 sock.settimeout(4)

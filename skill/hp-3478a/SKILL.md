@@ -65,23 +65,23 @@ read zero. That is the open input, not a fault.
 |---|---|
 | `F1` … `F7` | Function: 1 DC volts, 2 AC volts, 3 ohms 2-wire, 4 ohms 4-wire, 5 DC current, 6 AC current, 7 extended ohms |
 | `R-2` … `R7`, `RA` | Range 3×10ⁿ in base units (`R1` = 30 V, `R3` = 3 kΩ, `R-1` = 300 mV or 300 mA). `RA` = autorange. |
-| `N3`, `N4`, `N5` | 3½, 4½ or 5½ digits. Fewer digits are faster. |
+| `N3`, `N4`, `N5` | 3½, 4½ or 5½ digits; integration over 0.1, 1 or 10 power line cycles†. Fewer digits are faster and noisier. |
 | `Z0`, `Z1` | Autozero off, on. Off is up to twice as fast; the zero is then not corrected between readings†. |
 | `T1` | Internal trigger: free running. Each read waits for the next new reading. |
 | `T2` | External trigger input†. `++trg` also triggers. |
 | `T3` | One reading now, then hold. Send `T3` again for the next one. |
 | `T4` | Hold. `++trg` or `T3` takes one reading. |
-| `T5` | Like `T3`; measured no faster than `T3` on this instrument. |
+| `T5` | Like `T3`, but skips the settling delay on AC and on the 3 MΩ and 30 MΩ ranges†. No faster than `T3` on DC volts. |
 | `D1` | Normal display |
-| `D2text`, `D3text` | Show text on the display†. With `D3` readings came about 15 % faster at 3½ digits. |
+| `D2text`, `D3text` | Show up to 12 characters on the display† (capitals, digits, punctuation; no lower case). `D3` also stops the display updating, which made readings about 15 % faster at 3½ digits; the display blanks after about ten minutes† until `D1`. |
 | `H0` | DC volts, autorange, 4½ digits, hold, no reading |
 | `H1` … `H7` | Function 1–7, autorange, 4½ digits, one reading, then hold |
 | `Mxx` | SRQ mask, two octal digits (see [Status byte](#status-byte-serial-poll)) |
-| `K` | Clear the status byte flags |
-| `B` | Send five status bytes (binary, no terminator, EOI on the last) |
-| `E` | Send the error register as two octal digits and CR LF†; `00` = no error |
+| `K` | Clear the status byte flags, except reading available |
+| `B` | Send five status bytes (binary, no terminator, EOI on the last). Clears the error register†. |
+| `E` | Send the error register as two octal digits and CR LF, then clear it†; `00` = no error |
 | `S` | Send `1` (front terminals) or `0` (rear†) and CR LF |
-| `++clr` | Device clear: `F1 RA N5 Z1 T1 D1 M00`, the power-on state |
+| `++clr` | Device clear: self test†, then `F1 RA N5 Z1 T1 D1 M00`, the power-on state. Wait 1.5 s before the next command. |
 | `++trg` | Group execute trigger: one reading in `T2` … `T5` |
 | `++loc` | Back to front-panel control |
 
@@ -132,7 +132,7 @@ SRQ line.
 |---|---|---|---|
 | 0 | 1 | `M01` | Reading available |
 | 2 | 4 | `M04` | Syntax error |
-| 3 | 8 | `M10` | Hardware error† |
+| 3 | 8 | `M10` | Hardware error†: self test, converter, or a bad checksum in the calibration memory; details in the error register |
 | 4 | 16 | `M20` | Front-panel SRQ key† |
 | 5 | 32 | `M40` | Calibration failed† |
 | 6 | 64 | | SRQ is asserted by this instrument |
@@ -166,11 +166,31 @@ M00                 SRQ off
 | 2 | 5 | Calibration enabled†: must be 0 |
 | 2 | 6 | External trigger (`T2`) |
 | 3 | | SRQ mask |
-| 4 | | Error register†, 0 = no error |
-| 5 | | Internal DAC setting† |
+| 3 | 7 | Power-on SRQ switch was on at power-up† |
+| 4 | 0 | Calibration memory checksum bad†, set when such a range is selected or by the self test |
+| 4 | 1–5 | RAM self test, ROM self test, converter slope, converter self test, converter link† |
+| 5 | | Internal DAC setting, 0–63†; for diagnostics |
 
 After `++clr` this instrument answers `2d 1f 00 00 22`: DC volts, 3 V range, 5½ digits; internal trigger, autorange,
 autozero, 50 Hz, front terminals.
+
+## Is the calibration memory intact?
+
+The calibration constants sit in battery-backed memory, and the battery is as old as the instrument. The instrument
+checks the checksum of the selected range's constants every time it takes a reading†, and reports a failure as a
+hardware error (status byte bit 3) with bit 0 of the error register.
+
+```
+++clr               self test
+K                   clear old flags
+F1R-2N4T1           then each range of each function in turn, with time for one reading
+…
+++spoll             bit 3 (value 8) must be 0
+E                   then ++read -> 00
+```
+
+If both stay clear after every range has been selected, the stored calibration is still valid. This says nothing
+about how far the instrument has drifted since it was calibrated. `verify.py` runs this check.
 
 ## Verification
 
@@ -192,7 +212,9 @@ python3 verify.py buscraft.local 1
 References only; nothing is copied from them.
 
 - Measurements on the instrument, 2026-11-28: the primary source for everything not marked †.
-- *HP 3478A Multimeter Operator's Manual*, Hewlett-Packard, HP-IB programming chapter: the items marked †.
+- *3478A Multimeter Operator's Manual*, Hewlett-Packard, manual part number 03478-90005, printed February 1983,
+  chapter III "Remote Programming": the items marked †, and a cross-check of everything else. The measured behaviour
+  agreed with the manual in every point compared.
 - Community notes on the undocumented calibration memory commands, which this skill deliberately does not use:
   [EEVblog forum thread](https://www.eevblog.com/forum/repair/hp-3478a-how-to-readwrite-cal-sram/),
   [Tom Verbeure's write-up](https://tomverbeure.github.io/2022/12/02/HP3478A-Multimeter-Calibration-Data-Backup-and-Battery-Replacement.html).
