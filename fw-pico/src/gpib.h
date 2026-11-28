@@ -78,5 +78,6 @@ uint32_t gpib_selftest(int *bad);    // asserts each line alone; returns the mas
 // (idle, ATN, NRFD released, DAV, NDAC released, DAV released, ATN released). Returns the number of steps reached.
 #define GPIB_DIAG_STEPS 7
 int gpib_diag(uint32_t steps[GPIB_DIAG_STEPS]);
+void gpib_line(unsigned gpio, bool on);  // one line by GPIO number, asserted or released (diagnostics)
 uint32_t gpib_unterminated(void);    // lines with no bus termination behind them (weak pull-down wins)
 void gpib_probe(uint32_t out[17]);    // bus with nothing asserted, then with each GPIO asserted alone

@@ -117,7 +117,7 @@ static void help(void) {
     reply("++addr [0-30]  ++auto [0|1]  ++eoi [0|1]  ++eos [0-3]  ++eot_enable [0|1]  ++eot_char [n]\n"
           "++read [eoi|n]  ++read_tmo_ms [ms]  ++spoll [addr]  ++srq  ++clr  ++trg  ++loc  ++llo  ++ifc\n"
           "++ren [0|1]  ++mode  ++ver  ++rst  ++help\n"
-          "++wifi [ssid password | off]  ++led [0|1]  ++lines (bus state, asserted in CAPITALS)  ++diag (handshake of one command byte, step by step)  ++selftest (shorts, lines stuck low; run without instrument)  ++probe (each line asserted alone, instrument connected)  ++term (lines that do not reach the instrument)\n");
+          "++wifi [ssid password | off]  ++led [0|1]  ++lines (bus state, asserted in CAPITALS)  ++diag (handshake of one command byte, step by step)  ++selftest (shorts, lines stuck low; run without instrument)  ++probe (each line asserted alone, instrument connected)  ++term (lines that do not reach the instrument)  ++line name 0|1 (one line by hand)\n");
 }
 
 static void plus_command(const char *line) {
@@ -215,6 +215,13 @@ static void plus_command(const char *line) {
             reply(b);
             if (i < done) print_lines(steps[i]); else reply("(timeout, not reached)\n");
         }
+    } else if (is_cmd(line, "line", &a)) {
+        // "++line atn 1": one line by name, asserted (1) or released (0); answers with the bus state
+        for (int i = 0; a && i < 16; i++) {
+            size_t n = strlen(LINE_NAMES[i]);
+            if (strncasecmp(a, LINE_NAMES[i], n) == 0 && a[n] == ' ') gpib_line(i, atoi(a + n) != 0);
+        }
+        print_lines(gpib_lines());
     } else if (is_cmd(line, "term", &a)) {
         // Pull-downs instead of pull-ups: a line that goes low has no instrument termination behind it
         reply("no termination (CAPITALS): ");

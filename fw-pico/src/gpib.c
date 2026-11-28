@@ -51,6 +51,10 @@ void gpib_ren(bool on) {
     if (on) assert_line(GPIB_REN); else release_line(GPIB_REN);
 }
 
+void gpib_line(unsigned gpio, bool on) {
+    if (gpio < 16) { if (on) assert_line(gpio); else release_line(gpio); }
+}
+
 bool gpib_srq(void) { return asserted(GPIB_SRQ); }
 
 // Source handshake for one byte. Data is negative logic: bit 1 = line asserted (low).
@@ -61,7 +65,12 @@ static gpib_err_t send_byte(uint8_t b, bool eoi) {
         sleep_us(2);
         if (!asserted(GPIB_NRFD) && !asserted(GPIB_NDAC)) return GPIB_ERR_NO_LISTENER;
     }
+#if BUSCRAFT_IGNORE_NRFD
+    // NRFD cannot be read: wait for the acceptors to take NDAC low again after the previous byte instead
+    if (!wait_line(GPIB_NDAC, true, deadline)) return GPIB_ERR_TIMEOUT;
+#else
     if (!wait_line(GPIB_NRFD, false, deadline)) return GPIB_ERR_TIMEOUT;
+#endif
     gpio_set_dir_masked(DIO_MASK, (uint32_t)b << GPIB_DIO1);
     if (eoi) assert_line(GPIB_EOI);
     sleep_us(2);  // data settling before DAV
