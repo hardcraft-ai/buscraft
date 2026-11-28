@@ -9,6 +9,8 @@ Each sector pair has up to twelve points (three copies of erase, program, done, 
 for the journal header; pairs with equal or already copied sectors have fewer. "rN" injects the fault into the way
 back of an unconfirmed image instead. A run is evidence only if "bootloader starts" is 2: with 1 the point lay
 beyond the end of the exchange. "points in the last start" of a run without a fault tells where the end is.
+The very last point of the way in is the mark "started on trial": a restart there counts as a failed trial, by
+design, and the previous image comes back with both slots intact. This script reports that as a failure.
 The adapter must be running A.fw's or B.fw's version; the first update installs the other one.
 """
 import re
