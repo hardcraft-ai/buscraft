@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- BusCraft: a bus connector with its pins. Hardcraft family: black tile, one green line emblem. -->
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#111"/>
+  <path d="M 228 376 H 796 L 722 684 H 302 Z" fill="none" stroke="#37c47a" stroke-width="36" stroke-linejoin="round"/>
+  <g fill="#37c47a">
+    <circle cx="330" cy="470" r="25"/><circle cx="421" cy="470" r="25"/><circle cx="512" cy="470" r="25"/><circle cx="603" cy="470" r="25"/><circle cx="694" cy="470" r="25"/>
+    <circle cx="375" cy="576" r="25"/><circle cx="466" cy="576" r="25"/><circle cx="558" cy="576" r="25"/><circle cx="649" cy="576" r="25"/>
+  </g>
+</svg>

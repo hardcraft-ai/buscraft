@@ -1,3 +1,5 @@
+<img src="docs/icon.svg" width="96" align="right" alt="BusCraft icon">
+
 # BusCraft
 
 An open wireless GPIB adapter. BusCraft plugs into an instrument's IEEE-488 connector, runs on its own battery and
