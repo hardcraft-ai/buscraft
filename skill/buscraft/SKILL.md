@@ -11,7 +11,7 @@ Status: written alongside the first release.
 
 | Instrument | Skill | Status |
 |---|---|---|
-| HP 3478A multimeter | [hp-3478a](../hp-3478a/SKILL.md) | Verified on hardware, with a script that repeats the checks |
+| HP 3478A multimeter | [hp-3478a](../hp-3478a/SKILL.md) | Verified on hardware, with a script that repeats the checks and one that backs up the calibration memory |
 
 ## Writing an instrument skill
 
@@ -26,4 +26,5 @@ skill from what worked. Follow [CONTRIBUTING.md](../../CONTRIBUTING.md):
 - Mark every statement that was not tried on the instrument, and add a script that repeats the checks, so the next
   owner of the same instrument can confirm the skill in a minute. [hp-3478a](../hp-3478a/SKILL.md) is the model.
 - Find out first which commands can change calibration or stored settings, and keep them out of the skill and out of
-  your experiments.
+  your experiments. If the instrument keeps calibration in battery-backed memory and it can be read without risk,
+  give the skill a backup tool.

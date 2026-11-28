@@ -18,6 +18,8 @@ exercised.
   The constants live in battery-backed memory and cannot be recomputed without calibration standards. Before a
   session, check that the calibration-enable flag in the status bytes is 0 (see [Status bytes](#status-bytes)); if it
   is 1, stop and ask the user to turn the front-panel CAL ENABLE switch off.
+- `W` reads the calibration memory and changes nothing. Use it only through [calram.py](calram.py), which sends it
+  with the right framing (see [Back up the calibration memory](#back-up-the-calibration-memory)).
 - Do not send `*IDN?` or any other SCPI. Every unknown letter sets the syntax error flag.
 - Put display text (`D2`, `D3`) last on its line: everything after it up to the line end is text, not commands.
 - Leave the instrument in local control when you are done: `++loc`.
@@ -192,6 +194,39 @@ E                   then ++read -> 00
 If both stay clear after every range has been selected, the stored calibration is still valid. This says nothing
 about how far the instrument has drifted since it was calibrated. `verify.py` runs this check.
 
+## Back up the calibration memory
+
+Do this once for every HP 3478A you meet, before the battery decides for you. With a copy of the constants the
+battery can be replaced without sending the instrument for calibration.
+
+```
+python3 calram.py buscraft.local 1 hp3478a-calram-2026-11-28.bin
+```
+
+[calram.py](calram.py) reads all 256 four-bit locations three times, refuses to write anything unless the three
+passes are identical, and saves the bytes as the instrument sent them (`.bin`) with a readable listing (`.txt`). It
+takes under ten seconds and leaves the instrument as it was. Run it again with the name of an existing backup and it
+compares the instrument with that file instead, which is the check to make after a battery change.
+
+Keep the file somewhere that outlives the computer, and note the instrument's serial number with it: the constants
+belong to one instrument only.
+
+How it works, for when the script is not at hand:
+
+- The undocumented command `W` followed by one raw address byte (0–255) makes the instrument send one byte,
+  `0x40`–`0x4F`. The low four bits are the content of that location.
+- The address byte must reach the instrument unchanged and with nothing after it: `++eos 3` on the adapter, and an
+  ESC character (27) before the address byte so that the adapter passes values like 10, 13 and 27 through.
+- Put the instrument in hold (`T4`) first so that a new reading cannot replace the reply.
+- Addresses 1 to 247 hold 19 records of 13 locations: six for offset, five for gain, two for a checksum. A record
+  is valid when the sum of its first eleven locations plus the checksum (as a two-digit hex number) is 255. On the
+  instrument we read, all 19 were valid, three of them all zeros with checksum `FF`.
+
+The script labels each record with a range. Those labels come from community notes and were not confirmed by
+measurement; the record layout and the checksum rule were.
+
+Writing the memory back (`X`, with CAL ENABLE on) is not part of this skill. It has not been tried here.
+
 ## Verification
 
 [verify.py](verify.py) repeats the checks behind this skill on any HP 3478A and reports what differs:
@@ -205,7 +240,8 @@ python3 verify.py buscraft.local 1
 | Verified on | HP 3478A, front terminals, 50 Hz setting, GPIB address 1 |
 | Adapter | BusCraft Pico W prototype, `fw-pico` 0.1.0, over USB and TCP |
 | Date | 2026-11-28 |
-| Not exercised (†) | External trigger input, rear terminals, 60 Hz setting, hardware and calibration errors, front-panel SRQ key, what the display shows, remote/local indication |
+| Calibration memory | Read three times with `calram.py`, passes identical, 19 of 19 record checksums valid; the meter measured normally afterwards |
+| Not exercised (†) | External trigger input, rear terminals, 60 Hz setting, hardware and calibration errors, front-panel SRQ key, what the display shows, remote/local indication, restoring the calibration memory |
 
 ## Sources
 
@@ -215,7 +251,8 @@ References only; nothing is copied from them.
 - *3478A Multimeter Operator's Manual*, Hewlett-Packard, manual part number 03478-90005, printed February 1983,
   chapter III "Remote Programming": the items marked †, and a cross-check of everything else. The measured behaviour
   agreed with the manual in every point compared.
-- Community notes on the undocumented calibration memory commands, which this skill deliberately does not use:
+- Community notes on the undocumented calibration memory commands. `calram.py` uses the read command described
+  there and takes the range names of the records from them; the write command is deliberately left out:
   [EEVblog forum thread](https://www.eevblog.com/forum/repair/hp-3478a-how-to-readwrite-cal-sram/),
   [Tom Verbeure's write-up](https://tomverbeure.github.io/2022/12/02/HP3478A-Multimeter-Calibration-Data-Backup-and-Battery-Replacement.html).
 
