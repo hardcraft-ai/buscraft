@@ -4,6 +4,10 @@
 
 #include "pico/unique_id.h"
 
+int id_line(char *buf, size_t n) {
+    return snprintf(buf, n, "%s, serial %s, fw-pico " BUSCRAFT_VERSION "\n", id_name(), id_serial());
+}
+
 const char *id_serial(void) {
     static char serial[2 * PICO_UNIQUE_BOARD_ID_SIZE_BYTES + 1];
     if (!serial[0]) pico_get_unique_board_id_string(serial, sizeof serial);

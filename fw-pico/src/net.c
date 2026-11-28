@@ -11,6 +11,7 @@
 #include "komento.h"
 #include "lwip/apps/mdns.h"
 #include "lwip/tcp.h"
+#include "lwip/udp.h"
 #include "mbedtls/aes.h"
 #include "mbedtls/sha256.h"
 #include "pico/cyw43_arch.h"
@@ -203,6 +204,30 @@ static void start_server(void) {
     tcp_accept(listener, on_accept);
 }
 
+// ---- Discovery ----
+// A UDP datagram "++id" to port 5025, usually sent to the broadcast address, is answered with the ++id line. A client
+// finds every adapter on the network with one packet and no mDNS library.
+
+static void finder_recv(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, u16_t port) {
+    char q[4], line[80];
+    bool ask = p->tot_len >= sizeof q && p->tot_len <= 8 && pbuf_copy_partial(p, q, sizeof q, 0) == sizeof q && memcmp(q, "++id", 4) == 0;
+    pbuf_free(p);
+    if (!ask) return;
+    int n = id_line(line, sizeof line);
+    struct pbuf *r = pbuf_alloc(PBUF_TRANSPORT, (u16_t)n, PBUF_RAM);
+    if (!r) return;
+    memcpy(r->payload, line, (size_t)n);
+    udp_sendto(pcb, r, addr, port);
+    pbuf_free(r);
+}
+
+static void start_finder(void) {
+    struct udp_pcb *pcb = udp_new_ip_type(IPADDR_TYPE_ANY);
+    if (!pcb) return;
+    if (udp_bind(pcb, IP_ANY_TYPE, NET_PORT) != ERR_OK) { udp_remove(pcb); return; }
+    udp_recv(pcb, finder_recv, NULL);
+}
+
 // ---- Wi-Fi ----
 
 static bool radio_init(void) {
@@ -222,6 +247,7 @@ static void connect(void) {
         mdns_resp_init();
         mdns_resp_add_netif(netif_default, id_name());
         mdns_resp_add_service(netif_default, id_name(), "_scpi-raw", DNSSD_PROTO_TCP, NET_PORT, NULL, NULL);
+        start_finder();
         sta_up = true;
     }
     cyw43_arch_wifi_connect_async(cfg.ssid, cfg.pass[0] ? cfg.pass : NULL,

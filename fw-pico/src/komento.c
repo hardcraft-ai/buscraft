@@ -170,7 +170,7 @@ static void plus_command(const char *line) {
         reply("1\n");  // controller only
     } else if (is_cmd(line, "id", &a)) {
         char b[80];
-        snprintf(b, sizeof b, "%s, serial %s, fw-pico " BUSCRAFT_VERSION "\n", id_name(), id_serial());
+        id_line(b, sizeof b);
         reply(b);
     } else if (is_cmd(line, "ver", &a)) {
         reply("BusCraft GPIB adapter, fw-pico " BUSCRAFT_VERSION "\n");

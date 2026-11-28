@@ -129,6 +129,13 @@ itself as `buscraft-xxxxxx.local` with the service `_scpi-raw._tcp`, so VISA too
 `TCPIP::buscraft-xxxxxx.local::5025::SOCKET`, and several adapters can share a network. The same name ends the
 Bluetooth name (`BusCraft-xxxxxx`). One TCP client at a time; a new connection replaces the old one.
 
+To find the adapters on a network without an mDNS library, send the four bytes `++id` as a UDP datagram to port 5025
+of the broadcast address. Every adapter answers the sender with its `++id` line:
+
+```
+python3 -c "import socket as s; u = s.socket(s.AF_INET, s.SOCK_DGRAM); u.setsockopt(s.SOL_SOCKET, s.SO_BROADCAST, 1); u.settimeout(1); u.sendto(b'++id', ('255.255.255.255', 5025)); print(u.recvfrom(100))"
+```
+
 ### How the Wi-Fi settings are protected
 
 - They can only be set over USB or Bluetooth; the TCP socket refuses `++wifi` with arguments. The password is never
