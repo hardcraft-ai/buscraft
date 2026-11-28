@@ -130,22 +130,26 @@ static void load_config(void) {
 
 // ---- TCP socket ----
 
+static bool tcp_unsent;                     // queued with tcp_write, pushed out by net_poll
+
 static void tcp_sink(const void *data, size_t n) {
     const uint8_t *p = data;
     absolute_time_t deadline = make_timeout_time_ms(2000);
     while (n && client) {
         size_t room = tcp_sndbuf(client);
-        if (room == 0) {                     // wait for acknowledgements to free the send buffer
+        size_t k = n < room ? n : room;
+        err_t err = k ? tcp_write(client, p, (u16_t)k, TCP_WRITE_FLAG_COPY) : ERR_MEM;
+        if (err == ERR_MEM) {               // send what is queued and wait for acknowledgements to free memory
             if (time_reached(deadline)) return;
+            tcp_output(client);
             cyw43_arch_poll();
             continue;
         }
-        size_t k = n < room ? n : room;
-        if (tcp_write(client, p, (u16_t)k, TCP_WRITE_FLAG_COPY) != ERR_OK) return;
+        if (err != ERR_OK) return;
         p += k;
         n -= k;
+        tcp_unsent = true;                  // no tcp_output here: the pieces of one reply share a segment
     }
-    if (client) tcp_output(client);
 }
 
 static void drop_client(void) {
@@ -256,6 +260,10 @@ void net_poll(void) {
         uint8_t c = rx[rx_tail];
         rx_tail = (rx_tail + 1) % sizeof rx;
         komento_feed(&tcp_in, c);
+    }
+    if (tcp_unsent) {
+        tcp_unsent = false;
+        if (client) tcp_output(client);
     }
     ble_poll();
 }
