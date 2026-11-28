@@ -7,6 +7,12 @@ description: Control lab instruments over GPIB through a BusCraft adapter - find
 
 Status: written alongside the first release.
 
+## Instrument skills
+
+| Instrument | Skill | Status |
+|---|---|---|
+| HP 3478A multimeter | [hp-3478a](../hp-3478a/SKILL.md) | Verified on hardware, with a script that repeats the checks |
+
 ## Writing an instrument skill
 
 When an instrument has no skill yet, identify it, read its manual, try the commands on the instrument and write a new
@@ -17,3 +23,7 @@ skill from what worked. Follow [CONTRIBUTING.md](../../CONTRIBUTING.md):
 - Facts such as command syntax, ranges and timings may be used: restate them in your own words and structure.
 - List the sources as references (title, document number, link), and the hardware and firmware the skill was verified
   on. Mark it as an AI draft until it has been verified on the instrument.
+- Mark every statement that was not tried on the instrument, and add a script that repeats the checks, so the next
+  owner of the same instrument can confirm the skill in a minute. [hp-3478a](../hp-3478a/SKILL.md) is the model.
+- Find out first which commands can change calibration or stored settings, and keep them out of the skill and out of
+  your experiments.
