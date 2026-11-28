@@ -6,6 +6,7 @@
 
 #include "btstack.h"
 #include "buscraft.h"
+#include "id.h"
 #include "komento.h"
 #include "net.h"
 
@@ -14,13 +15,16 @@
 #define H_RESP_CCC ATT_CHARACTERISTIC_B72B0003_CE61_48A9_8A39_81A476335192_01_CLIENT_CONFIGURATION_HANDLE
 #define H_STATUS   ATT_CHARACTERISTIC_B72B0005_CE61_48A9_8A39_81A476335192_01_VALUE_HANDLE
 
-// Flags, complete local name "BusCraft" and the 128-bit service UUID (little endian): 31 bytes.
+// Flags, shortened local name "BusCraft" and the 128-bit service UUID (little endian): 31 bytes. The complete name
+// "BusCraft-xxxxxx" goes in the scan response.
 static const uint8_t adv_data[] = {
     0x02, BLUETOOTH_DATA_TYPE_FLAGS, 0x06,
-    0x09, BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME, 'B', 'u', 's', 'C', 'r', 'a', 'f', 't',
+    0x09, BLUETOOTH_DATA_TYPE_SHORTENED_LOCAL_NAME, 'B', 'u', 's', 'C', 'r', 'a', 'f', 't',
     0x11, BLUETOOTH_DATA_TYPE_COMPLETE_LIST_OF_128_BIT_SERVICE_CLASS_UUIDS,
     0x92, 0x51, 0x33, 0x76, 0xa4, 0x81, 0x39, 0x8a, 0xa9, 0x48, 0x61, 0xce, 0x01, 0x00, 0x2b, 0xb7,
 };
+
+static uint8_t scan_data[2 + sizeof "BusCraft-xxxxxx" - 1];
 
 static btstack_packet_callback_registration_t hci_cb;
 static hci_con_handle_t con = HCI_CON_HANDLE_INVALID;
@@ -93,6 +97,11 @@ static void packet_handler(uint8_t type, uint16_t channel, uint8_t *packet, uint
             bd_addr_t null_addr = {0};
             gap_advertisements_set_params(0x0030, 0x0030, 0, 0, null_addr, 0x07, 0x00);
             gap_advertisements_set_data(sizeof adv_data, (uint8_t *)adv_data);
+            scan_data[0] = sizeof scan_data - 1;
+            scan_data[1] = BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME;
+            memcpy(scan_data + 2, "BusCraft", 8);
+            memcpy(scan_data + 10, id_name() + 8, sizeof scan_data - 10);     // "-xxxxxx"
+            gap_scan_response_set_data(sizeof scan_data, scan_data);
             gap_advertisements_enable(1);
         }
         break;

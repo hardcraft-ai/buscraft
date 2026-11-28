@@ -1,7 +1,7 @@
 // BusCraft command line client.
 //   buscraft list                         adapters on USB and Bluetooth
 //   buscraft usb [PORT] LINE...           send lines over USB serial (first adapter if PORT is left out)
-//   buscraft net [HOST] LINE...           over the network (default buscraft.local:5025)
+//   buscraft net HOST LINE...             over the network, port 5025 (HOST: buscraft-xxxxxx.local or an address)
 //   buscraft ble LINE...                  over Bluetooth LE (first adapter found)
 
 use std::time::Duration;
@@ -13,7 +13,7 @@ use buscraft::{list_usb, scan_ble, Connection, Target};
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first() else {
-        println!("usage: buscraft list | usb [PORT] LINE... | net [HOST] LINE... | ble LINE...  (buscraft {})",
+        println!("usage: buscraft list | usb [PORT] LINE... | net HOST LINE... | ble LINE...  (buscraft {})",
                  env!("CARGO_PKG_VERSION"));
         return Ok(());
     };
@@ -42,7 +42,10 @@ async fn main() -> Result<()> {
                 None => bail!("no BusCraft adapter on USB"),
             },
         }),
-        "net" => Target::Tcp(named.unwrap_or_else(|| "buscraft.local".into())),
+        "net" => match named {
+            Some(host) => Target::Tcp(host),
+            None => bail!("give the adapter's name (buscraft-xxxxxx.local, printed by ++id) or address"),
+        },
         "ble" => Target::Ble(String::new()),
         other => bail!("unknown command {other}"),
     };

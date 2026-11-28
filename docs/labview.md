@@ -16,7 +16,7 @@ name) finds each one.
 
 | # | Function | Inputs |
 |---|---|---|
-| 1 | TCP Open Connection | `address`: the adapter's IP address or `buscraft.local`; `remote port`: `5025` |
+| 1 | TCP Open Connection | `address`: the adapter's IP address or its name, `buscraft-xxxxxx.local` (`++id` over USB prints it); `remote port`: `5025` |
 | 2 | TCP Write | `data in`: `++addr 1\n++read\n` |
 | 3 | TCP Read | `mode`: `CRLF`; `bytes to read`: `100`; `timeout ms`: `5000` |
 | 4 | TCP Close Connection | |

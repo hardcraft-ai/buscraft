@@ -97,8 +97,10 @@ async fn connect(app: tauri::AppHandle, state: tauri::State<'_, App>, kind: Stri
     }
     let conn = match kind.as_str() {
         "net" => {
-            let host = if target.is_empty() { "buscraft.local".into() } else { target };
-            Conn::Lib(buscraft::Connection::open(&buscraft::Target::Tcp(host)).await.map_err(err)?)
+            if target.is_empty() {
+                return Err("give the adapter's name (buscraft-xxxxxx.local, printed by ++id) or address".into());
+            }
+            Conn::Lib(buscraft::Connection::open(&buscraft::Target::Tcp(target)).await.map_err(err)?)
         }
         #[cfg(target_os = "android")]
         "usb" => Conn::Mobile(mobile::MobileConn::open_usb(&app, &target).map_err(err)?),

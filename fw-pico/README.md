@@ -93,6 +93,7 @@ every other line is sent to the instrument at the current address. ESC (27) make
 | `++selftest` | asserts each line alone and reports shorts or lines stuck low; run with no instrument connected |
 | `++wifi [ssid password \| off]` | Wi-Fi network (see below); quote a name with spaces: `++wifi "My Net" pw` |
 | `++led [0\|1]` | the Pico's on-board LED (connection test) |
+| `++id` | name on the network, serial number (the same as the USB serial number) and firmware version |
 | `++ver`, `++help`, `++rst` | version, command list, restart |
 
 Commands without an argument print the current value.
@@ -123,8 +124,10 @@ firmware image:
 ++wifi off                      forget the network
 ```
 
-The adapter announces itself as `buscraft.local` with the service `_scpi-raw._tcp`, so VISA tools can open
-`TCPIP::buscraft.local::5025::SOCKET`. One TCP client at a time; a new connection replaces the old one.
+Every adapter has its own name, `buscraft-xxxxxx`, made from the board's serial number; `++id` prints it. It announces
+itself as `buscraft-xxxxxx.local` with the service `_scpi-raw._tcp`, so VISA tools can open
+`TCPIP::buscraft-xxxxxx.local::5025::SOCKET`, and several adapters can share a network. The same name ends the
+Bluetooth name (`BusCraft-xxxxxx`). One TCP client at a time; a new connection replaces the old one.
 
 ### How the Wi-Fi settings are protected
 

@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Backs up the calibration memory of an HP 3478A through a BusCraft adapter on the network. Read only.
 
-usage: python3 calram.py [HOST] [GPIB_ADDRESS] [FILE]      (default buscraft.local 1 hp3478a-calram-<date>.bin)
+usage: python3 calram.py HOST [GPIB_ADDRESS] [FILE]      (default address 1, file hp3478a-calram-<date>.bin)
+
+HOST is the adapter's name (buscraft-xxxxxx.local, printed by ++id) or IP address.
 
 If FILE does not exist, the memory is read and written to FILE, with a readable listing next to it (.txt).
 If FILE exists, the instrument is compared with it and nothing is written.
@@ -23,7 +25,9 @@ NAMES = ["30 mV DC", "300 mV DC", "3 V DC", "30 V DC", "300 V DC", "(unused)", "
          "3 kohm", "30 kohm", "300 kohm", "3 Mohm", "30 Mohm", "300 mA DC", "3 A DC", "(unused)", "AC current",
          "(unused)"]
 
-host = sys.argv[1] if len(sys.argv) > 1 else "buscraft.local"
+if len(sys.argv) < 2:
+    sys.exit(__doc__)
+host = sys.argv[1]
 addr = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 path = sys.argv[3] if len(sys.argv) > 3 else time.strftime("hp3478a-calram-%Y-%m-%d.bin")
 

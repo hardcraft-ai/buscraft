@@ -200,7 +200,7 @@ Do this once for every HP 3478A you meet, before the battery decides for you. Wi
 battery can be replaced without sending the instrument for calibration.
 
 ```
-python3 calram.py buscraft.local 1 hp3478a-calram-2026-11-28.bin
+python3 calram.py buscraft-xxxxxx.local 1 hp3478a-calram-2026-11-28.bin
 ```
 
 [calram.py](calram.py) reads all 256 four-bit locations three times, refuses to write anything unless the three
@@ -232,7 +232,7 @@ Writing the memory back (`X`, with CAL ENABLE on) is not part of this skill. It 
 [verify.py](verify.py) repeats the checks behind this skill on any HP 3478A and reports what differs:
 
 ```
-python3 verify.py buscraft.local 1
+python3 verify.py buscraft-xxxxxx.local 1
 ```
 
 | | |

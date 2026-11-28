@@ -7,6 +7,7 @@
 
 #include "hardware/flash.h"
 #include "ble.h"
+#include "id.h"
 #include "komento.h"
 #include "lwip/apps/mdns.h"
 #include "lwip/tcp.h"
@@ -18,7 +19,6 @@
 #include "pico/stdlib.h"
 #include "pico/unique_id.h"
 
-#define HOSTNAME "buscraft"
 // Mains/USB powered: radio always awake for low latency. Battery builds turn power saving on (-DBUSCRAFT_WIFI_POWERSAVE=ON).
 #if BUSCRAFT_WIFI_POWERSAVE
 #define WIFI_PM CYW43_PERFORMANCE_PM
@@ -218,10 +218,10 @@ static void connect(void) {
     if (!cfg.ssid[0] || !radio_init()) return;
     if (!sta_up) {      // the station netif exists only after STA mode is enabled
         cyw43_arch_enable_sta_mode();
-        netif_set_hostname(netif_default, HOSTNAME);
+        netif_set_hostname(netif_default, id_name());
         mdns_resp_init();
-        mdns_resp_add_netif(netif_default, HOSTNAME);
-        mdns_resp_add_service(netif_default, HOSTNAME, "_scpi-raw", DNSSD_PROTO_TCP, NET_PORT, NULL, NULL);
+        mdns_resp_add_netif(netif_default, id_name());
+        mdns_resp_add_service(netif_default, id_name(), "_scpi-raw", DNSSD_PROTO_TCP, NET_PORT, NULL, NULL);
         sta_up = true;
     }
     cyw43_arch_wifi_connect_async(cfg.ssid, cfg.pass[0] ? cfg.pass : NULL,
@@ -302,7 +302,7 @@ void net_status(char *buf, size_t n) {
                   : link == CYW43_LINK_FAIL ? "failed" : "down";
     if (link == CYW43_LINK_UP)
         snprintf(buf, n, "wifi %s: up, %s port %d (%s.local)%s\n", cfg.ssid, ip4addr_ntoa(netif_ip4_addr(netif_default)),
-                 NET_PORT, HOSTNAME, client ? ", client connected" : "");
+                 NET_PORT, id_name(), client ? ", client connected" : "");
     else
         snprintf(buf, n, "wifi %s: %s\n", cfg.ssid, s);
 }

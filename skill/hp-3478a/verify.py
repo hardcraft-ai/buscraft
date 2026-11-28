@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks an HP 3478A against the statements in SKILL.md, through a BusCraft adapter on the network.
 
-usage: python3 verify.py [HOST] [GPIB_ADDRESS]      (default buscraft.local 1)
+usage: python3 verify.py HOST [GPIB_ADDRESS]      (default address 1)
+
+HOST is the adapter's name (buscraft-xxxxxx.local, printed by ++id) or IP address.
 
 Sends only F, R, N, Z, T, H, M, K, B, E and S commands. It never sends C, X or W, which touch calibration.
 The inputs may be open or connected; only formats, flags and timing are checked, not the measured values.
@@ -12,7 +14,9 @@ import socket
 import sys
 import time
 
-host = sys.argv[1] if len(sys.argv) > 1 else "buscraft.local"
+if len(sys.argv) < 2:
+    sys.exit(__doc__)
+host = sys.argv[1]
 addr = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 READING = re.compile(r"^[+-][0-9.]{7}E[+-][0-9]$")
 

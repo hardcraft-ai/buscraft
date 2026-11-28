@@ -14,7 +14,7 @@ project(buscraft_pico C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 
-set(BUSCRAFT_VERSION "0.1.0" CACHE STRING "Firmware version")
+set(BUSCRAFT_VERSION "0.2.0" CACHE STRING "Firmware version")
 option(BUSCRAFT_SWAP_NRFD_NDAC "NRFD on GP10 and NDAC on GP9, for a board wired with the two crossed" OFF)
 option(BUSCRAFT_SWAP_DAV_REN "DAV on GP15 and REN on GP8, for a board wired with the two crossed" OFF)
 option(BUSCRAFT_IGNORE_NRFD "Send without watching NRFD, for a board whose NRFD line cannot be read (diagnostics)" OFF)
@@ -26,6 +26,7 @@ add_executable(buscraft-pico
     src/komento.c
     src/net.c
     src/ble.c
+    src/id.c
 )
 target_include_directories(buscraft-pico PRIVATE src)
 target_compile_definitions(buscraft-pico PRIVATE

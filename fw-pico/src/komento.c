@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "gpib.h"
+#include "id.h"
 #include "net.h"
 #include "hardware/watchdog.h"
 #include "pico/stdlib.h"
@@ -116,7 +117,7 @@ static void selftest(void) {
 static void help(void) {
     reply("++addr [0-30]  ++auto [0|1]  ++eoi [0|1]  ++eos [0-3]  ++eot_enable [0|1]  ++eot_char [n]\n"
           "++read [eoi|n]  ++read_tmo_ms [ms]  ++spoll [addr]  ++srq  ++clr  ++trg  ++loc  ++llo  ++ifc\n"
-          "++ren [0|1]  ++mode  ++ver  ++rst  ++help\n"
+          "++ren [0|1]  ++mode  ++ver  ++id (name on the network, serial number)  ++rst  ++help\n"
           "++wifi [ssid password | off]  ++led [0|1]  ++lines (bus state, asserted in CAPITALS)  ++diag (handshake of one command byte, step by step)  ++selftest (shorts, lines stuck low; run without instrument)  ++probe (each line asserted alone, instrument connected)  ++term (lines that do not reach the instrument)  ++line name 0|1 (one line by hand)\n");
 }
 
@@ -167,6 +168,10 @@ static void plus_command(const char *line) {
         if (a) gpib_ren(atoi(a) != 0);
     } else if (is_cmd(line, "mode", &a)) {
         reply("1\n");  // controller only
+    } else if (is_cmd(line, "id", &a)) {
+        char b[80];
+        snprintf(b, sizeof b, "%s, serial %s, fw-pico " BUSCRAFT_VERSION "\n", id_name(), id_serial());
+        reply(b);
     } else if (is_cmd(line, "ver", &a)) {
         reply("BusCraft GPIB adapter, fw-pico " BUSCRAFT_VERSION "\n");
     } else if (is_cmd(line, "rst", &a)) {
