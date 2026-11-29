@@ -14,6 +14,7 @@
 #include "lwip/udp.h"
 #include "mbedtls/aes.h"
 #include "mbedtls/sha256.h"
+#include "pico/btstack_flash_bank.h"
 #include "pico/cyw43_arch.h"
 #include "pico/flash.h"
 #include "pico/rand.h"
@@ -32,8 +33,9 @@
 #define CONFIG_MAGIC_PLAIN  0x42435731u   // "BCW1": first version, stored in the clear (migrated on start)
 #define CONFIG_MAGIC_SEALED 0x42435732u   // "BCW2"
 #define SECRET_CHECK 0x0b05c0deu
-// Third sector from the end: BTstack keeps its bonding data in the last two (PICO_FLASH_BANK_STORAGE_OFFSET).
-#define CONFIG_OFFSET (PICO_FLASH_SIZE_BYTES - 3 * FLASH_SECTOR_SIZE)
+// The sector just below BTstack's bonding data. On the RP2040 that data is in the last two sectors, so this is the
+// third from the end; on the RP2350 the SDK keeps the very last sector free and everything sits one sector lower.
+#define CONFIG_OFFSET (PICO_FLASH_BANK_STORAGE_OFFSET - FLASH_SECTOR_SIZE)
 // The first firmware version kept the settings in the clear in the very last sector.
 #define LEGACY_OFFSET (PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE)
 

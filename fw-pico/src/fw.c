@@ -1,5 +1,7 @@
 #include "fw.h"
 
+#if BUSCRAFT_BOOTLOADER
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -286,3 +288,13 @@ void fw_poll(void) {
         for (;;) {}
     }
 }
+
+#else   // boards without the update bootloader (RP2350: the ROM's A/B partitions will be used instead)
+
+void fw_command(const char *args, bool trusted, void (*reply)(const char *)) {
+    reply("fw-pico " BUSCRAFT_VERSION " (" BUSCRAFT_TARGET "), no update path on this board yet: install the image over USB (BOOTSEL)\n");
+}
+
+void fw_poll(void) {}
+
+#endif

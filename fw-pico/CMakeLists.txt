@@ -30,13 +30,13 @@ add_executable(buscraft-pico
     src/ble.c
     src/id.c
     src/fw.c
-    boot/sha256.c
 )
 target_include_directories(buscraft-pico PRIVATE src boot)
 target_compile_definitions(buscraft-pico PRIVATE
     BUSCRAFT_VERSION="${BUSCRAFT_VERSION}"
     BUSCRAFT_TARGET="${PICO_BOARD}"
     BUSCRAFT_BOOT_TEST=$<BOOL:${BUSCRAFT_BOOT_TEST}>
+    BUSCRAFT_BOOTLOADER=$<BOOL:${PICO_RP2040}>
     USBD_MANUFACTURER="Hardcraft"
     USBD_PRODUCT="BusCraft GPIB"
     PICO_STDIO_DEFAULT_CRLF=0
@@ -54,7 +54,9 @@ pico_enable_stdio_usb(buscraft-pico 1)
 pico_enable_stdio_uart(buscraft-pico 0)
 pico_add_extra_outputs(buscraft-pico)
 
-# The application runs behind the update bootloader (boot/): it is linked to start at slot A instead of the start of
+if(PICO_RP2040)
+target_sources(buscraft-pico PRIVATE boot/sha256.c)
+# RP2040 boards: the application runs behind the update bootloader (boot/). It is linked to start at slot A instead of the start of
 # flash, and without the second stage boot code, which the bootloader image carries. The linker script is the SDK's
 # own with those two changes, made at configure time.
 file(READ ${PICO_SDK_PATH}/src/rp2_common/pico_crt0/rp2040/memmap_default.ld APP_LD)
@@ -80,3 +82,7 @@ add_custom_target(images ALL
             --target ${PICO_BOARD} --uf2 buscraft-pico-full.uf2 --fw buscraft-pico.fw
     DEPENDS buscraft-pico buscraft-boot ${CMAKE_CURRENT_LIST_DIR}/tools/fwimage.py
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+else()
+# RP2350 boards (Pico 2, Pico 2 W) have no update path yet: their ROM has A/B partitions with a trial start, and the
+# receiving side of ++fw will write to those. Until then the plain image (buscraft-pico.uf2) is installed over USB (BOOTSEL).
+endif()
