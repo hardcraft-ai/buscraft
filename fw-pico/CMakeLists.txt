@@ -14,7 +14,7 @@ project(buscraft_pico C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 
-set(BUSCRAFT_VERSION "0.3.0" CACHE STRING "Firmware version")
+set(BUSCRAFT_VERSION "0.3.1" CACHE STRING "Firmware version")
 set(BUSCRAFT_BOOT_VERSION "1" CACHE STRING "Bootloader version")
 option(BUSCRAFT_SWAP_NRFD_NDAC "NRFD on GP10 and NDAC on GP9, for a board wired with the two crossed" OFF)
 option(BUSCRAFT_SWAP_DAV_REN "DAV on GP15 and REN on GP8, for a board wired with the two crossed" OFF)

@@ -238,15 +238,25 @@ void gpib_probe(uint32_t out[17]) {
     gpib_ren(true);
 }
 
-// Lines that read low when the pull-ups are swapped for pull-downs. A connected instrument terminates every line
-// towards 5 V and wins over the weak pull-down, so a line in this mask does not reach the instrument (or is held low).
+// Lines that stay low after the pin has pulled them low and let go, with the pull-ups off. A connected instrument
+// terminates every line towards 5 V and has it back up within microseconds; a line that goes nowhere has only its own
+// capacitance and stays where it was left. (The first version swapped the pull-ups for pull-downs instead. That
+// works on the RP2040, but on the RP2350 an input with its pull-down on does not come down by itself, and every
+// line of a bare board read as terminated.) One line at a time, so the bus never sees several asserted at once.
 uint32_t gpib_unterminated(void) {
+    uint32_t m = 0;
     gpio_set_dir_in_masked(ALL_MASK);
-    for (uint pin = 0; pin < 16; pin++) gpio_pull_down(pin);
-    sleep_ms(5);
-    uint32_t m = gpib_lines();
+    for (uint pin = 0; pin < 16; pin++) gpio_disable_pulls(pin);
+    for (uint pin = 0; pin < 16; pin++) {
+        assert_line(pin);
+        sleep_us(100);
+        release_line(pin);
+        sleep_us(50);
+        if (!gpio_get(pin)) m |= 1u << pin;
+    }
     for (uint pin = 0; pin < 16; pin++) gpio_pull_up(pin);
     sleep_ms(5);
+    gpib_ifc();
     gpib_ren(true);
     return m;
 }
