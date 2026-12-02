@@ -1,31 +1,15 @@
-// BusCraft on a Raspberry Pi Pico W: GPIB controller behind a USB serial port and a Wi-Fi TCP socket (port 5025).
-#include <stdbool.h>
-#include <stdio.h>
-
-#include "fw.h"
-#include "hardware/watchdog.h"
+// BusCraft on a Raspberry Pi Pico: a GPIB controller behind the Hardcraft line protocol (USB serial, and on a board
+// with a radio a TCP socket on port 5025 and Bluetooth LE). craftcore brings the links, identity, Wi-Fi settings and
+// firmware update; this firmware adds the bus.
+#include "craft.h"
 #include "komento.h"
-#include "net.h"
-#include "pico/stdlib.h"
-
-static void usb_sink(const void *data, size_t n) {
-    const char *p = data;
-    for (size_t i = 0; i < n; i++) putchar_raw(p[i]);
-    stdio_flush();
-}
 
 int main(void) {
-    stdio_init_all();
+    static const craft_device_t device = {
+        .name = "buscraft", .title = "BusCraft", .what = "BusCraft GPIB adapter", .service = "_scpi-raw",
+        .command = komento_command, .line = komento_line, .help = komento_help,
+    };
     komento_init();
-    net_init();
-    watchdog_enable(5000, true);
-
-    static komento_input_t usb_in = { .sink = usb_sink, .trusted = true };
-    for (;;) {
-        watchdog_update();
-        net_poll();
-        fw_poll();
-        // Everything that has arrived is taken at once: a firmware update sends long lines
-        for (int c = getchar_timeout_us(1000); c != PICO_ERROR_TIMEOUT; c = getchar_timeout_us(0)) komento_feed(&usb_in, c);
-    }
+    craft_init(&device);
+    for (;;) craft_poll();
 }

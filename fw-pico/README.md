@@ -50,7 +50,9 @@ pair can sit between the Pico and the connector. The Pico GPIO assignment stays 
 
 ## Build and flash
 
-Needs the [Pico SDK](https://github.com/raspberrypi/pico-sdk) 2.2.0, CMake, Ninja and `arm-none-eabi-gcc`.
+Needs the [Pico SDK](https://github.com/raspberrypi/pico-sdk) 2.2.0, CMake, Ninja, `arm-none-eabi-gcc` and Python 3. The
+build fetches [craftcore](https://github.com/hardcraft-ai/craftcore), the part all Hardcraft adapters share (links, identity, Wi-Fi settings, firmware
+update), at the commit pinned in `CMakeLists.txt`.
 
 ```sh
 cd fw-pico
@@ -154,7 +156,7 @@ python3 -c "import socket as s; u = s.socket(s.AF_INET, s.SOCK_DGRAM); u.setsock
   key. The RP2350 (Pico 2 W) fixes this with an OTP key and secure boot.
 
 Wi-Fi power saving is off by default (round trip about 3 ms instead of about 90 ms). For battery-powered builds
-configure with `-DBUSCRAFT_WIFI_POWERSAVE=ON`.
+configure with `-DCRAFT_WIFI_POWERSAVE=ON`.
 
 ## Firmware update
 
@@ -162,7 +164,7 @@ After the first installation the firmware is updated in place, over the same lin
 
 ```sh
 buscraft update usb buscraft-pico_w-0.3.0.fw      # the command line client; "update ble" goes over Bluetooth
-python3 tools/update.py /dev/cu.usbmodem1101 build/buscraft-pico.fw     # the same without the client (macOS, Linux)
+python3 update.py /dev/cu.usbmodem1101 build/buscraft-pico.fw           # the same without the client (macOS, Linux)
 ```
 
 The desktop and phone app has the same under **Firmware**: choose the file, press Update. Over USB the transfer
@@ -196,17 +198,19 @@ Limits, stated plainly:
 - **Bluetooth pairing is "just works".** Whoever is in radio range and pairs can send an image, just as they can
   change the Wi-Fi settings. Signed images will close this too.
 - **The bootloader does not update itself.** A new bootloader needs the full image over USB (BOOTSEL).
-- **First installation:** the full image must be made by `tools/fwimage.py` (the build does it). The RP2040 ROM
+- **First installation:** the full image must be made by craftcore's `fwimage.py` (the build does it). The RP2040 ROM
   erases flash by a block's position in the UF2 file, not by its address, so a hand-made UF2 with a gap that does
   not fall on a sector boundary is programmed over old contents without an erase.
 - **RP2040 only** (Pico, Pico W). The RP2350's ROM does the same job itself (A/B partitions with a trial boot); the
   receiving side of this protocol will be shared, the bootloader will not be needed there.
 - The Wi-Fi settings and Bluetooth bonds live outside both slots and survive every update.
-- Tested on a Pico W with the command line client over USB and over Bluetooth, and with `tools/update.py`. The
+- Tested on a Pico W with the command line client over USB and over Bluetooth, and with `update.py`. The
   app's Firmware section uses the same library code but has not been clicked through yet, on either platform.
-- Tested by restarting the bootloader at chosen points of the exchange (`tools/update_test.py`, with
-  `-DBUSCRAFT_BOOT_TEST=ON`); a restart is not a real power cut in the middle of an erase, which the design
+- Tested by restarting the bootloader at chosen points of the exchange (`update_test.py`, with
+  `-DCRAFT_BOOT_TEST=ON`); a restart is not a real power cut in the middle of an erase, which the design
   covers but the test bench cannot produce.
 
-Flash layout and the journal are described in [boot/layout.h](boot/layout.h), the exchange in
-[boot/main.c](boot/main.c).
+The update path, its bootloader and the tools (`update.py`, `update_test.py`, `fwimage.py`) are part of
+[craftcore](https://github.com/hardcraft-ai/craftcore), which every Hardcraft adapter shares: the flash layout and the journal are described in
+[boot/layout.h](https://github.com/hardcraft-ai/craftcore/blob/main/fw-pico/boot/layout.h), the exchange in [boot/main.c](https://github.com/hardcraft-ai/craftcore/blob/main/fw-pico/boot/main.c),
+and the tools are in [fw-pico/tools](https://github.com/hardcraft-ai/craftcore/tree/main/fw-pico/tools).

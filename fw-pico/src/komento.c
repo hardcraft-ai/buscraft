@@ -1,4 +1,5 @@
-// "++" command interpreter (controller mode). Replies are text lines ending in "\n".
+// BusCraft's own "++" commands (GPIB controller) and the lines that go to the instrument. The commands every
+// Hardcraft adapter has (++id, ++ver, ++fw, ++wifi, ...) are craftcore's. Replies are text lines ending in "\n".
 #include "komento.h"
 
 #include <stdbool.h>
@@ -6,11 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "fw.h"
+#include "craft.h"
 #include "gpib.h"
-#include "id.h"
-#include "net.h"
-#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
 #define OWN_ADDR 0
@@ -24,20 +22,13 @@ static struct {
     char eot_char;
 } st = { .addr = 1, .autoread = false, .eoi = true, .eos = 0, .eot = false, .eot_char = '\n' };
 
-static komento_sink_t sink;   // replies go to the stream whose line is being handled
-static bool trusted;          // the stream may change Wi-Fi settings
-
-static void out(const void *p, size_t n) { sink(p, n); }
-static void reply(const char *s) { out(s, strlen(s)); }
+static void out(const void *p, size_t n) { craft_out(p, n); }
+static void reply(const char *s) { craft_reply(s); }
+#define reply_int craft_reply_int
+#define is_cmd craft_is_cmd
 
 static void error(gpib_err_t e) {
     reply(e == GPIB_ERR_NO_LISTENER ? "error: no listener\n" : "error: timeout\n");
-}
-
-static void reply_int(int v) {
-    char b[16];
-    snprintf(b, sizeof b, "%d\n", v);
-    reply(b);
 }
 
 // Reads until EOI (or until the terminator character, when term >= 0) and passes the bytes to the host.
@@ -68,16 +59,6 @@ static void do_write(const char *data, size_t n) {
     gpib_err_t err = gpib_write(st.addr, buf, n, st.eoi);
     if (err != GPIB_OK) { error(err); return; }
     if (st.autoread) do_read(-1);
-}
-
-// "++name [arg]": returns true when the command name matches and puts the argument (or NULL) in *arg.
-static bool is_cmd(const char *line, const char *name, const char **arg) {
-    size_t n = strlen(name);
-    if (strncmp(line, name, n) != 0 || (line[n] != 0 && line[n] != ' ')) return false;
-    const char *a = line + n;
-    while (*a == ' ') a++;
-    *arg = *a ? a : NULL;
-    return true;
 }
 
 static void set_or_show_bool(bool *v, const char *arg) {
@@ -115,17 +96,15 @@ static void selftest(void) {
     print_lines(m);
 }
 
-static void help(void) {
-    reply("++addr [0-30]  ++auto [0|1]  ++eoi [0|1]  ++eos [0-3]  ++eot_enable [0|1]  ++eot_char [n]\n"
-          "++read [eoi|n]  ++read_tmo_ms [ms]  ++spoll [addr]  ++srq  ++clr  ++trg  ++loc  ++llo  ++ifc\n"
-          "++ren [0|1]  ++mode  ++ver  ++id (name on the network, serial number)  ++fw (firmware update state)  ++rst  ++help\n"
-          "++wifi [ssid password | off]  ++led [0|1]  ++lines (bus state, asserted in CAPITALS)  ++diag (handshake of one command byte, step by step)  ++selftest (shorts, lines stuck low; run without instrument)  ++probe (each line asserted alone, instrument connected)  ++term (lines that do not reach the instrument)  ++line name 0|1 (one line by hand)\n");
-}
+const char komento_help[] =
+    "++addr [0-30]  ++auto [0|1]  ++eoi [0|1]  ++eos [0-3]  ++eot_enable [0|1]  ++eot_char [n]\n"
+    "++read [eoi|n]  ++read_tmo_ms [ms]  ++spoll [addr]  ++srq  ++clr  ++trg  ++loc  ++llo  ++ifc\n"
+    "++ren [0|1]  ++mode  ++lines (bus state, asserted in CAPITALS)  ++diag (handshake of one command byte, step by step)  ++selftest (shorts, lines stuck low; run without instrument)  ++probe (each line asserted alone, instrument connected)  ++term (lines that do not reach the instrument)  ++line name 0|1 (one line by hand)\n";
 
-static void plus_command(const char *line) {
+bool komento_command(const char *line) {
     const char *a;
     if (is_cmd(line, "addr", &a)) {
-        if (!a) { reply_int(st.addr); return; }
+        if (!a) { reply_int(st.addr); return true; }
         int v = atoi(a);
         if (v < 0 || v > 30) reply("error: address 0-30\n"); else st.addr = (uint8_t)v;
     } else if (is_cmd(line, "auto", &a)) {
@@ -133,7 +112,7 @@ static void plus_command(const char *line) {
     } else if (is_cmd(line, "eoi", &a)) {
         set_or_show_bool(&st.eoi, a);
     } else if (is_cmd(line, "eos", &a)) {
-        if (!a) { reply_int(st.eos); return; }
+        if (!a) { reply_int(st.eos); return true; }
         int v = atoi(a);
         if (v < 0 || v > 3) reply("error: eos 0-3\n"); else st.eos = (uint8_t)v;
     } else if (is_cmd(line, "eot_enable", &a)) {
@@ -169,45 +148,6 @@ static void plus_command(const char *line) {
         if (a) gpib_ren(atoi(a) != 0);
     } else if (is_cmd(line, "mode", &a)) {
         reply("1\n");  // controller only
-    } else if (is_cmd(line, "fw", &a)) {
-        fw_command(a, trusted, reply);
-    } else if (is_cmd(line, "id", &a)) {
-        char b[80];
-        id_line(b, sizeof b);
-        reply(b);
-    } else if (is_cmd(line, "ver", &a)) {
-        reply("BusCraft GPIB adapter, fw-pico " BUSCRAFT_VERSION "\n");
-    } else if (is_cmd(line, "rst", &a)) {
-        watchdog_reboot(0, 0, 10);
-    } else if (is_cmd(line, "wifi", &a)) {
-        char b[96];
-        if (a && !trusted) {
-            reply("error: Wi-Fi settings can only be changed over USB or Bluetooth\n");
-            return;
-        }
-        if (a) {
-            // "++wifi off" forgets the network; otherwise the first word is the name, the rest the password
-            char ssid[33] = "", pass[64] = "";
-            if (strcmp(a, "off") != 0) {
-                // ssid is the first word, or a quoted name when it contains spaces: ++wifi "My Net" password
-                const char *s = a, *e;
-                if (*s == '"') { s++; e = strchr(s, '"'); if (!e) e = s + strlen(s); }
-                else { e = strchr(s, ' '); if (!e) e = s + strlen(s); }
-                size_t n = (size_t)(e - s);
-                if (n >= sizeof ssid) n = sizeof ssid - 1;
-                memcpy(ssid, s, n);
-                const char *p = *e == '"' ? e + 1 : e;
-                while (*p == ' ') p++;
-                strncpy(pass, p, sizeof pass - 1);
-            }
-            bool ok = net_set_wifi(ssid, pass);
-            memset(pass, 0, sizeof pass);
-            if (!ok) { reply("error: could not store the network settings\n"); return; }
-        }
-        net_status(b, sizeof b);
-        reply(b);
-    } else if (is_cmd(line, "led", &a)) {
-        if (a) net_led(atoi(a) != 0); else reply_int(net_led_state());
     } else if (is_cmd(line, "lines", &a)) {
         print_lines(gpib_lines());
     } else if (is_cmd(line, "diag", &a)) {
@@ -246,36 +186,16 @@ static void plus_command(const char *line) {
         }
     } else if (is_cmd(line, "selftest", &a)) {
         selftest();
-    } else if (is_cmd(line, "help", &a)) {
-        help();
     } else {
-        reply("error: unknown command, ++help lists them\n");
+        return false;
     }
+    return true;
 }
 
 void komento_init(void) {
     gpib_init(OWN_ADDR);
 }
 
-static void komento_line(const char *line, size_t len) {
-    if (len >= 2 && line[0] == '+' && line[1] == '+') plus_command(line + 2);
-    else if (len) do_write(line, len);
-}
-
-void komento_feed(komento_input_t *in, int c) {
-    if (in->escape) {
-        in->escape = false;
-    } else if (c == 27) {
-        in->escape = true;
-        return;
-    } else if (c == '\r' || c == '\n') {
-        in->line[in->len] = 0;
-        sink = in->sink;
-        trusted = in->trusted;
-        komento_line(in->line, in->len);
-        memset(in->line, 0, in->len);   // the line may have carried a password
-        in->len = 0;
-        return;
-    }
-    if (in->len < sizeof in->line - 1) in->line[in->len++] = (char)c;
+void komento_line(const char *data, size_t len) {
+    do_write(data, len);
 }

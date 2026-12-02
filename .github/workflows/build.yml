@@ -90,7 +90,7 @@ jobs:
           B=$(grep '^PICO_BOARD:' CMakeCache.txt | cut -d= -f2)
           cp buscraft-pico-full.uf2 ../../buscraft-$B-$V-full.uf2
           cp buscraft-pico.fw ../../buscraft-$B-$V.fw
-          zip -q ../../buscraft-fw-pico-elf.zip buscraft-pico.elf buscraft-boot.elf
+          zip -q ../../buscraft-fw-pico-elf.zip buscraft-pico.elf craft-boot.elf
       - uses: actions/upload-artifact@v4
         with:
           name: buscraft-fw-pico
